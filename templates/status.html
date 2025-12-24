@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Processing Status - 3D Model Generator</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <!-- Model Viewer for GLB Preview -->
+    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Processing Status</h1>
+            <p class="subtitle">Job ID: <code>{{ job_id }}</code></p>
+        </header>
+
+        <main>
+            <div class="status-card">
+                <div id="statusIcon" class="status-icon">○</div>
+                
+                <h2 id="statusTitle">Processing</h2>
+                
+                <div class="progress-container">
+                    <div id="progressBar" class="progress-bar" style="width: 0%"></div>
+                </div>
+                <p id="progressText" class="progress-text">0%</p>
+                
+                <p id="statusMessage" class="status-message">Initializing...</p>
+                
+                <div id="errorSection" class="error-section" style="display: none;">
+                    <h3>❌ Error</h3>
+                    <p id="errorMessage"></p>
+                </div>
+                
+                <div id="resultsSection" class="results-section" style="display: none;">
+                    <h3 style="font-size: 1.125rem; font-weight: 600; color: #000000; margin-bottom: 1.5rem;">Your 3D Models Are Ready</h3>
+                    
+                    <!-- Quality Metrics Section -->
+                    <div id="qualityMetrics" style="display: none; margin-bottom: 2rem; padding: 1.5rem; background: #fafafa; border: 1px solid #e5e5e5; border-radius: 4px;">
+                        <h4 style="margin: 0 0 1rem 0; font-size: 1rem; font-weight: 600; color: #000000;">✓ Quality Metrics</h4>
+                        <div id="qualityContent" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; font-size: 0.9rem;"></div>
+                    </div>
+                    
+                    <!-- 3D Preview Section -->
+                    <div id="glbPreview" style="margin-bottom: 2rem; display: none;">
+                        <h4 style="margin-bottom: 1rem; font-size: 1rem; font-weight: 600; color: #000000;">⊙ 3D Preview</h4>
+                        <model-viewer id="modelViewer"
+                            style="width: 100%; height: 400px; background-color: #fafafa; border-radius: 4px; border: 1px solid #e5e5e5;"
+                            camera-controls
+                            touch-action="pan-y"
+                            auto-rotate
+                            shadow-intensity="1">
+                        </model-viewer>
+                    </div>
+                    
+                    <!-- Main Models Section -->
+                    <div id="mainModelsSection" style="margin-bottom: 2rem;">
+                        <h4 style="margin-bottom: 1rem; font-size: 1rem; font-weight: 600; color: #000000;">● Main 3D Models</h4>
+                        <div id="mainModelsLinks" class="download-links"></div>
+                    </div>
+                    
+                    <!-- PBR Materials Section -->
+                    <div id="pbrSection" style="margin-bottom: 2rem;">
+                        <h4 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: 600; color: #000000;">✦ PBR Material Maps</h4>
+                        <p style="margin-bottom: 1rem; font-size: 0.85rem; color: #666;">Professional texture maps for realistic rendering (Normal, Roughness, Metallic, AO)</p>
+                        <div id="pbrLinks" class="download-links"></div>
+                        <div id="pbrPlaceholder" style="padding: 1rem; background: #f5f5f5; border-left: 3px solid #666; color: #666; font-size: 0.85rem; display: none;">
+                            ⚠️ PBR maps not generated. These require OBJ format output from photogrammetry.
+                        </div>
+                    </div>
+                    
+                    <!-- LOD Models Section -->
+                    <div id="lodSection" style="margin-bottom: 2rem;">
+                        <h4 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: 600; color: #000000;">◐ LOD (Level of Detail) Models</h4>
+                        <p style="margin-bottom: 1rem; font-size: 0.85rem; color: #666;">Optimized mesh variants (100k, 50k, 25k, 10k, 5k triangles) for performance</p>
+                        <div id="lodLinks" class="download-links"></div>
+                        <div id="lodPlaceholder" style="padding: 1rem; background: #f5f5f5; border-left: 3px solid #666; color: #666; font-size: 0.85rem; display: none;">
+                            ⚠️ LOD models not generated. These require OBJ format and optional trimesh library.
+                        </div>
+                    </div>
+                    
+                    <!-- Image Quality Report Section -->
+                    <div id="imageReportSection" style="margin-bottom: 2rem;">
+                        <h4 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: 600; color: #000000;">📊 Image Quality Analysis</h4>
+                        <p style="margin-bottom: 1rem; font-size: 0.85rem; color: #666;">Detailed metrics on input images (sharpness, exposure, noise analysis)</p>
+                        <div id="imageReportLinks" class="download-links"></div>
+                        <div id="imageReportPlaceholder" style="padding: 1rem; background: #f5f5f5; border-left: 3px solid #666; color: #666; font-size: 0.85rem; display: none;">
+                            ℹ️ Image quality report will be generated during preprocessing phase.
+                        </div>
+                    </div>
+                    
+                    <!-- Processing Report Section -->
+                    <div id="reportsSection" style="margin-bottom: 1rem;">
+                        <h4 style="margin-bottom: 0.5rem; font-size: 1rem; font-weight: 600; color: #000000;">◎ Processing Reports</h4>
+                        <p style="margin-bottom: 1rem; font-size: 0.85rem; color: #666;">Complete processing pipeline summary and technical details</p>
+                        <div id="reportLinks" class="download-links"></div>
+                    </div>
+                </div>
+
+                <div class="timeline" id="timeline">
+                    <div class="timeline-item">
+                        <div class="timeline-icon">✓</div>
+                        <div class="timeline-content">
+                            <h4>Upload Complete</h4>
+                            <p>Images received</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="info-card">
+                <h3>Enhanced Processing Pipeline</h3>
+                <ul>
+                    <li><strong>Image Analysis:</strong> Multi-metric quality scoring (sharpness, brightness, contrast, noise)</li>
+                    <li><strong>Preprocessing:</strong> MSR lighting normalization, white balance, and gamma correction</li>
+                    <li><strong>3D Reconstruction:</strong> AI-powered photogrammetry creating detailed mesh geometry</li>
+                    <li><strong>PBR Materials:</strong> Generating normal, roughness, metallic, and AO texture maps</li>
+                    <li><strong>LOD Generation:</strong> Creating 5 optimization levels (100k to 5k vertices)</li>
+                    <li><strong>Multi-Format Export:</strong> USDZ variants, GLB, OBJ, and quality reports</li>
+                </ul>
+                <p class="processing-time">Estimated time: 5-20 minutes</p>
+            </div>
+        </main>
+
+        <footer>
+            <a href="/" class="back-link">← Start New Project</a>
+        </footer>
+    </div>
+
+    <script>
+        const jobId = "{{ job_id }}";
+        const socket = io();
+
+        socket.on('connect', () => {
+            console.log('Connected to server');
+            socket.emit('join', { job_id: jobId });
+        });
+
+        socket.on('job_update', (data) => {
+            console.log('Job update:', data);
+            updateStatus(data);
+        });
+
+        function createDownloadButton(file, jobId, isSmall = false) {
+            const fileName = file.split('/').pop();
+            const lowerFile = file.toLowerCase();
+            
+            // Determine file type and label
+            let label = fileName;
+            let icon = '↓';
+            let previewable = false;
+            
+            // USDZ files
+            if (lowerFile.endsWith('.usdz')) {
+                if (file.includes('2MB')) label = '2MB - Mobile Optimized';
+                else if (file.includes('2.5MB')) label = '2.5MB - Balanced';
+                else if (file.includes('3MB')) label = '3MB - High Quality';
+                else if (file.includes('3.5MB')) label = '3.5MB - Maximum Quality';
+                else label = 'Base USDZ Model';
+                icon = '⬚';
+            }
+            // GLB files
+            else if (lowerFile.endsWith('.glb')) {
+                label = 'GLB - Universal 3D Format';
+                icon = '⬚';
+                previewable = true;
+            }
+            // OBJ files
+            else if (lowerFile.endsWith('.obj')) {
+                if (lowerFile.includes('lod')) {
+                    const lodMatch = fileName.match(/LOD(\d+)/);
+                    const lodLevel = lodMatch ? lodMatch[1] : '?';
+                    const vertCount = ['100k', '50k', '25k', '10k', '5k'][parseInt(lodLevel)] || '?';
+                    label = `LOD Level ${lodLevel} (${vertCount} vertices)`;
+                } else if (file.includes('Base')) {
+                    label = 'OBJ - Base Mesh (For 3D Editing)';
+                } else {
+                    label = 'OBJ - 3D Mesh File';
+                }
+                icon = '◐';
+            }
+            // MTL files
+            else if (lowerFile.endsWith('.mtl')) {
+                label = 'MTL - Material Library';
+                icon = '✦';
+            }
+            // PBR texture maps
+            else if (lowerFile.includes('normal')) {
+                label = 'Normal Map - Surface Detail';
+                icon = '✦';
+            }
+            else if (lowerFile.includes('roughness')) {
+                label = 'Roughness Map - Surface Shininess';
+                icon = '✦';
+            }
+            else if (lowerFile.includes('metallic')) {
+                label = 'Metallic Map - Metal Detection';
+                icon = '✦';
+            }
+            else if (lowerFile.includes('ao')) {
+                label = 'AO Map - Ambient Occlusion';
+                icon = '✦';
+            }
+            // Reports
+            else if (lowerFile.endsWith('.json')) {
+                if (fileName.includes('quality')) label = 'Quality Report (JSON)';
+                else if (fileName.includes('processing')) label = 'Processing Report (JSON)';
+                else label = fileName;
+                icon = '◎';
+            }
+            
+            const buttonContainer = document.createElement('div');
+            buttonContainer.style.cssText = `
+                display: flex;
+                gap: 8px;
+                align-items: stretch;
+                animation: fadeInUp 0.3s ease-out forwards;
+            `;
+            
+            const link = document.createElement('a');
+            link.href = `/api/download/${jobId}/${file}`;
+            link.className = 'download-btn';
+            link.style.cssText = `
+                flex: 1;
+                text-decoration: none;
+                color: #ffffff;
+                margin-bottom: 0;
+                background: #000000;
+                ${isSmall ? 'font-size: 0.9rem; padding: 10px 16px;' : ''}
+            `;
+            
+            link.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center; color: #ffffff;">
+                    <span>${icon} ${label}</span>
+                    <span style="opacity: 0.8; font-size: 0.85rem;">Download</span>
+                </div>
+            `;
+            
+            // Add hover effects
+            link.onmouseover = () => {
+                link.style.background = '#333333';
+            };
+            link.onmouseout = () => {
+                link.style.background = '#000000';
+            };
+            
+            buttonContainer.appendChild(link);
+            
+            // Add preview button for GLB files
+            if (previewable) {
+                const previewBtn = document.createElement('button');
+                previewBtn.className = 'download-btn';
+                previewBtn.style.cssText = `
+                    flex: 0 0 auto;
+                    padding: 0 24px;
+                    background: #ffffff;
+                    color: #000000;
+                    border: 1px solid #000000;
+                    margin-bottom: 0;
+                    cursor: pointer;
+                    font-family: inherit;
+                    font-size: ${isSmall ? '0.9rem' : 'inherit'};
+                `;
+                previewBtn.innerHTML = `<span>⊙ Preview</span>`;
+                previewBtn.onmouseover = () => {
+                    previewBtn.style.background = '#000000';
+                    previewBtn.style.color = '#ffffff';
+                };
+                previewBtn.onmouseout = () => {
+                    previewBtn.style.background = '#ffffff';
+                    previewBtn.style.color = '#000000';
+                };
+                previewBtn.onclick = () => {
+                    showGlbPreview(jobId, file);
+                };
+                buttonContainer.appendChild(previewBtn);
+            }
+            
+            return buttonContainer;
+        }
+
+        function updateStatus(job) {
+            const statusIcon = document.getElementById('statusIcon');
+            const statusTitle = document.getElementById('statusTitle');
+            const progressBar = document.getElementById('progressBar');
+            const progressText = document.getElementById('progressText');
+            const statusMessage = document.getElementById('statusMessage');
+            const errorSection = document.getElementById('errorSection');
+            const resultsSection = document.getElementById('resultsSection');
+
+            // Update progress
+            progressBar.style.width = job.progress + '%';
+            progressText.textContent = job.progress + '%';
+            statusMessage.innerHTML = `<span style="font-size: 1.1rem;">${job.message || 'Processing...'}</span>`;
+
+            if (job.status === 'completed') {
+                statusIcon.textContent = '✓';
+                statusTitle.textContent = 'Processing Complete!';
+                statusTitle.style.color = '#000000';
+                progressBar.style.background = '#000000';
+                resultsSection.style.display = 'block';
+                
+                // Categorize files
+                const mainFiles = [];
+                const pbrFiles = [];
+                const lodFiles = [];
+                const imageReportFiles = [];
+                const processingReportFiles = [];
+                let glbFile = null;
+                
+                if (job.output_files && job.output_files.length > 0) {
+                    job.output_files.forEach(file => {
+                        const lowerFile = file.toLowerCase();
+                        const fileName = file.split('/').pop();
+                        
+                        if (lowerFile.includes('pbr_maps/')) {
+                            pbrFiles.push(file);
+                        } else if (lowerFile.includes('lod_models/')) {
+                            lodFiles.push(file);
+                        } else if (lowerFile.endsWith('.json')) {
+                            // Categorize JSON reports
+                            if (fileName === 'image_quality_report.json') {
+                                imageReportFiles.push(file);
+                            } else {
+                                processingReportFiles.push(file);
+                            }
+                        } else if (lowerFile.endsWith('.obj') || lowerFile.endsWith('.mtl')) {
+                            // OBJ/MTL files go to main models section
+                            mainFiles.push(file);
+                        } else {
+                            mainFiles.push(file);
+                            if (lowerFile.endsWith('.glb')) {
+                                glbFile = file;
+                            }
+                        }
+                    });
+                    
+                    // Populate main models
+                    const mainModelsLinks = document.getElementById('mainModelsLinks');
+                    mainModelsLinks.innerHTML = '';
+                    mainFiles.forEach(file => {
+                        mainModelsLinks.appendChild(createDownloadButton(file, jobId));
+                    });
+                    
+                    // Populate PBR maps or show placeholder
+                    const pbrLinks = document.getElementById('pbrLinks');
+                    const pbrPlaceholder = document.getElementById('pbrPlaceholder');
+                    if (pbrFiles.length > 0) {
+                        pbrLinks.style.display = 'block';
+                        pbrPlaceholder.style.display = 'none';
+                        pbrLinks.innerHTML = '';
+                        pbrFiles.forEach(file => {
+                            pbrLinks.appendChild(createDownloadButton(file, jobId, true));
+                        });
+                    } else {
+                        pbrLinks.style.display = 'none';
+                        pbrPlaceholder.style.display = 'block';
+                    }
+                    
+                    // Populate LOD models or show placeholder
+                    const lodLinks = document.getElementById('lodLinks');
+                    const lodPlaceholder = document.getElementById('lodPlaceholder');
+                    if (lodFiles.length > 0) {
+                        lodLinks.style.display = 'block';
+                        lodPlaceholder.style.display = 'none';
+                        lodLinks.innerHTML = '';
+                        lodFiles.forEach(file => {
+                            lodLinks.appendChild(createDownloadButton(file, jobId, true));
+                        });
+                    } else {
+                        lodLinks.style.display = 'none';
+                        lodPlaceholder.style.display = 'block';
+                    }
+                    
+                    // Populate image quality reports or show placeholder
+                    const imageReportLinks = document.getElementById('imageReportLinks');
+                    const imageReportPlaceholder = document.getElementById('imageReportPlaceholder');
+                    if (imageReportFiles.length > 0) {
+                        imageReportLinks.style.display = 'block';
+                        imageReportPlaceholder.style.display = 'none';
+                        imageReportLinks.innerHTML = '';
+                        imageReportFiles.forEach(file => {
+                            imageReportLinks.appendChild(createDownloadButton(file, jobId, true));
+                        });
+                    } else {
+                        imageReportLinks.style.display = 'none';
+                        imageReportPlaceholder.style.display = 'block';
+                    }
+                    
+                    // Populate processing reports
+                    if (processingReportFiles.length > 0) {
+                        const reportLinks = document.getElementById('reportLinks');
+                        reportLinks.innerHTML = '';
+                        processingReportFiles.forEach(file => {
+                            reportLinks.appendChild(createDownloadButton(file, jobId, true));
+                        });
+                    }
+                    
+                    // Load quality metrics (pass all files for finding reports)
+                    loadQualityMetrics(jobId, processingReportFiles);
+                    
+                    // Auto-show GLB preview
+                    if (glbFile) {
+                        setTimeout(() => showGlbPreview(jobId, glbFile), 500);
+                    }
+                }
+                
+            } else if (job.status === 'failed') {
+                statusIcon.textContent = '✕';
+                statusTitle.textContent = 'Processing Failed';
+                statusTitle.style.color = '#000000';
+                progressBar.style.background = '#000000';
+                errorSection.style.display = 'block';
+                document.getElementById('errorMessage').textContent = job.error || 'Unknown error occurred';
+            } else if (job.status === 'processing') {
+                statusIcon.textContent = '•';
+                statusTitle.textContent = 'Processing Your Model';
+            } else if (job.status === 'queued') {
+                statusIcon.textContent = '○';
+                statusTitle.textContent = 'Waiting in Queue';
+            }
+        }
+        
+        function showGlbPreview(jobId, filename) {
+            const glbPreview = document.getElementById('glbPreview');
+            const modelViewer = document.getElementById('modelViewer');
+            const modelUrl = `/api/download/${jobId}/${filename}`;
+            
+            modelViewer.setAttribute('src', modelUrl);
+            glbPreview.style.display = 'block';
+            glbPreview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        
+        function loadQualityMetrics(jobId, reportFiles) {
+            // Find processing report
+            const processingReport = reportFiles.find(f => f.includes('processing_report'));
+            if (!processingReport) {
+                // Show basic info when no detailed report is available
+                const qualityMetrics = document.getElementById('qualityMetrics');
+                const qualityContent = document.getElementById('qualityContent');
+                qualityContent.innerHTML = `
+                    <div style="padding: 0.75rem; background: white; border-radius: 4px; border: 1px solid #e5e5e5;">
+                        <div style="font-weight: 600; margin-bottom: 0.5rem;">Status</div>
+                        <div style="color: #000; font-weight: 600;">✓ Processing Complete</div>
+                    </div>
+                `;
+                qualityMetrics.style.display = 'block';
+                return;
+            }
+            
+            fetch(`/api/download/${jobId}/${processingReport}`)
+                .then(res => res.json())
+                .then(data => {
+                    const qualityMetrics = document.getElementById('qualityMetrics');
+                    const qualityContent = document.getElementById('qualityContent');
+                    
+                    let html = '';
+                    
+                    // Preprocessing metrics
+                    if (data.preprocessing && data.preprocessing.enabled) {
+                        const prep = data.preprocessing;
+                        html += `
+                            <div style="padding: 0.75rem; background: white; border-radius: 4px; border: 1px solid #e5e5e5;">
+                                <div style="font-weight: 600; margin-bottom: 0.5rem;">📸 Image Quality</div>
+                                <div style="color: #666;">Analyzed: ${prep.images_analyzed || 0}</div>
+                                <div style="color: #666;">Selected: ${prep.images_used || 0}</div>
+                                <div style="color: #000; font-weight: 600; margin-top: 0.25rem;">${(prep.average_quality || 0).toFixed(1)}/100</div>
+                            </div>
+                        `;
+                    }
+                    
+                    // Postprocessing metrics
+                    if (data.postprocessing && data.postprocessing.enabled) {
+                        const post = data.postprocessing;
+                        html += `
+                            <div style="padding: 0.75rem; background: white; border-radius: 4px; border: 1px solid #e5e5e5;">
+                                <div style="font-weight: 600; margin-bottom: 0.5rem;">✦ PBR Materials</div>
+                                <div style="color: #666;">${post.pbr_maps || 0} maps</div>
+                                <div style="color: #000; font-weight: 600; margin-top: 0.25rem;">✓ Generated</div>
+                            </div>
+                            <div style="padding: 0.75rem; background: white; border-radius: 4px; border: 1px solid #e5e5e5;">
+                                <div style="font-weight: 600; margin-bottom: 0.5rem;">◐ LOD Levels</div>
+                                <div style="color: #666;">${post.lod_levels || 0} variants</div>
+                                <div style="color: #000; font-weight: 600; margin-top: 0.25rem;">✓ Optimized</div>
+                            </div>
+                        `;
+                        
+                        if (post.mesh_quality && post.mesh_quality.overall_score) {
+                            html += `
+                                <div style="padding: 0.75rem; background: white; border-radius: 4px; border: 1px solid #e5e5e5;">
+                                    <div style="font-weight: 600; margin-bottom: 0.5rem;">◎ Mesh Quality</div>
+                                    <div style="color: #666;">Overall Score</div>
+                                    <div style="color: #000; font-weight: 600; margin-top: 0.25rem;">${post.mesh_quality.overall_score.toFixed(1)}/100</div>
+                                </div>
+                            `;
+                        }
+                    }
+                    
+                    if (html) {
+                        qualityContent.innerHTML = html;
+                        qualityMetrics.style.display = 'block';
+                    }
+                })
+                .catch(err => console.error('Error loading quality metrics:', err));
+        }
+
+        // Poll for updates
+        setInterval(() => {
+            fetch(`/api/job/${jobId}`)
+                .then(res => res.json())
+                .then(data => updateStatus(data))
+                .catch(err => console.error('Error fetching status:', err));
+        }, 5000);
+
+        // Initial status fetch
+        fetch(`/api/job/${jobId}`)
+            .then(res => res.json())
+            .then(data => updateStatus(data))
+            .catch(err => console.error('Error fetching initial status:', err));
+    </script>
+</body>
+</html>

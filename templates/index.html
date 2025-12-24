@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Model Generator - Professional Photogrammetry Service</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>3D Model Generator</h1>
+            <p class="subtitle">Transform your photos into professional 3D models</p>
+        </header>
+
+        <main>
+            <div class="upload-section">
+                <div class="upload-card">
+                    <div class="upload-icon">⬆</div>
+                    <h2>Upload Images</h2>
+                    <p>Select images to create your 3D model</p>
+                    
+                    <form id="uploadForm" enctype="multipart/form-data">
+                        <input 
+                            type="file" 
+                            id="fileInput" 
+                            name="files[]" 
+                            multiple 
+                            accept="image/*,video/*,.mov,.mp4,.avi,.m4v"
+                            style="display: none;"
+                        >
+                        <label for="fileInput" class="upload-btn">
+                            📁 Choose Images or Video
+                        </label>
+                    </form>
+
+                    <div id="fileList" class="file-list"></div>
+                    
+                    <button id="uploadBtn" class="submit-btn" style="display: none;">
+                        Generate 3D Model
+                    </button>
+
+                    <div class="upload-info">
+                        <h3>Best Practices</h3>
+                        <ul>
+                            <li>• 20-100 images recommended for best results</li>
+                            <li>• 🎬 Or upload a video (1-5 seconds, 100 frames extracted)</li>
+                            <li>• High resolution images (minimum 1800px)</li>
+                            <li>• Capture your object from all angles (360°)</li>
+                            <li>• Use good, even lighting without shadows</li>
+                            <li>• Keep images sharp and in focus</li>
+                            <li>• Supported: JPG, PNG, HEIC, TIFF, MOV, MP4</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="preview-section" id="previewSection" style="display: none;">
+                    <h3>Preview</h3>
+                    <div id="imagePreview" class="image-preview"></div>
+                </div>
+            </div>
+
+            <div id="statusMessage" class="status-message"></div>
+        </main>
+
+        <footer>
+            <p>Powered by Apple RealityKit Photogrammetry</p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
